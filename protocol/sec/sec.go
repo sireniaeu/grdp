@@ -779,7 +779,12 @@ func (c *Client) sendClientNewLicenseRequest(data []byte) {
 
 	buff := &bytes.Buffer{}
 
-	serverPubKey, _ := sc.CertData.GetPublicKey()
+	serverPubKey, err := sc.CertData.GetPublicKey()
+	if err != nil {
+		glog.Error("GetPublicKey err:", err)
+		c.Emit("error", errors.New("failed to obtain server licensing public key"))
+		return
+	}
 	ret, err := rsa.EncryptPKCS1v15(rand.Reader, serverPubKey, core.Reverse(preMasterSecret))
 	if err != nil {
 		glog.Error("err:", err)
