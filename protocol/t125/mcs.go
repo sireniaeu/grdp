@@ -295,6 +295,10 @@ func (c *MCSClient) SetClientCliprdr() {
 	c.clientNetworkData.AddVirtualChannel(cliprdr.ChannelName, cliprdr.ChannelOption)
 }
 
+func (c *MCSClient) SetStaticChannel(name string, option uint32) {
+	c.clientNetworkData.AddVirtualChannel(name, option)
+}
+
 func (c *MCSClient) connect(selectedProtocol uint32) {
 	glog.Debug("mcs client on connect", selectedProtocol)
 	c.clientCoreData.ServerSelectedProtocol = selectedProtocol
