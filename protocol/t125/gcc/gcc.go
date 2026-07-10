@@ -412,7 +412,7 @@ func (x *X509CertificateChain) GetPublicKey() (*rsa.PublicKey, error) {
 	cert, err := x509.ParseCertificate(data)
 	if err != nil {
 		glog.Error("X509 ParseCertificate err:", err)
-		return nil, err
+		return rsaPublicKeyFromSPKI(data)
 	}
 	var rsaPublicKey *rsa.PublicKey
 	if cert.PublicKey == nil {
@@ -432,6 +432,63 @@ func (x *X509CertificateChain) GetPublicKey() (*rsa.PublicKey, error) {
 		rsaPublicKey = cert.PublicKey.(*rsa.PublicKey)
 	}
 
+	return rsaPublicKey, nil
+}
+
+func rsaPublicKeyFromSPKI(der []byte) (*rsa.PublicKey, error) {
+	spki, err := subjectPublicKeyInfo(der)
+	if err != nil {
+		return nil, err
+	}
+	if rsaPublicKey, err := pkcs1PublicKey(spki); err == nil {
+		return rsaPublicKey, nil
+	}
+	return pkixPublicKey(spki)
+}
+
+func subjectPublicKeyInfo(der []byte) ([]byte, error) {
+	type tbsCertificate struct {
+		Raw                asn1.RawContent
+		Version            asn1.RawValue `asn1:"optional,explicit,default:0,tag:0"`
+		SerialNumber       asn1.RawValue
+		SignatureAlgorithm asn1.RawValue
+		Issuer             asn1.RawValue
+		Validity           asn1.RawValue
+		Subject            asn1.RawValue
+		PublicKey          asn1.RawValue
+	}
+	type certificate struct {
+		Raw            asn1.RawContent
+		TBSCertificate tbsCertificate
+	}
+
+	var cert certificate
+	if _, err := asn1.Unmarshal(der, &cert); err != nil {
+		return nil, err
+	}
+	return cert.TBSCertificate.PublicKey.FullBytes, nil
+}
+
+func pkcs1PublicKey(spki []byte) (*rsa.PublicKey, error) {
+	var pubKeyInfo struct {
+		Algorithm        pkix.AlgorithmIdentifier
+		SubjectPublicKey asn1.BitString
+	}
+	if _, err := asn1.Unmarshal(spki, &pubKeyInfo); err != nil {
+		return nil, err
+	}
+	return x509.ParsePKCS1PublicKey(pubKeyInfo.SubjectPublicKey.Bytes)
+}
+
+func pkixPublicKey(spki []byte) (*rsa.PublicKey, error) {
+	pub, err := x509.ParsePKIXPublicKey(spki)
+	if err != nil {
+		return nil, err
+	}
+	rsaPublicKey, ok := pub.(*rsa.PublicKey)
+	if !ok {
+		return nil, errors.New("certificate public key is not RSA")
+	}
 	return rsaPublicKey, nil
 }
 func (x *X509CertificateChain) Verify() bool {
